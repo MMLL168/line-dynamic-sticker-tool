@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LINE 動態貼圖製作輔助工具</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- UPNG Dependencies -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/1.0.11/pako.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/upng-js/2.1.0/UPNG.min.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="css/style.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        line: {
+                            base: '#06C755',
+                            dark: '#05b34c',
+                            light: '#4cd98b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans overflow-x-hidden">
+
+    <!-- Navigation -->
+    <nav class="bg-white border-b border-slate-200 sticky top-0 z-40 bg-opacity-90 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onclick="if(confirm('確定要回到首頁嗎？目前的進度將會遺失。')) location.reload();">
+                    <div class="bg-line-base text-white p-2 rounded-xl">
+                        <i data-lucide="sticker" class="w-6 h-6"></i>
+                    </div>
+                    <span class="font-bold text-xl tracking-tight text-slate-800">LINE 動態貼圖製作工具</span>
+                </div>
+                
+                <!-- Step Indicator -->
+                <div class="hidden md:flex items-center space-x-8">
+                    <div class="step-indicator active" data-step="1">
+                        <span class="step-num">1</span>
+                        <span class="step-text">素材準備</span>
+                    </div>
+                    <div class="step-connector"></div>
+                    <div class="step-indicator" data-step="2">
+                        <span class="step-num">2</span>
+                        <span class="step-text">去背處理</span>
+                    </div>
+                    <div class="step-connector"></div>
+                    <div class="step-indicator" data-step="3">
+                        <span class="step-num">3</span>
+                        <span class="step-text">合成 APNG</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center">
+                    <a href="https://creator.line.me/zh-hant/" target="_blank" class="text-sm font-medium text-slate-500 hover:text-line-base transition-colors">
+                        LINE Creators Market
+                    </a>
+                </div>
+            </div>
+        </div>
+        <!-- Mobile Progress Bar -->
+        <div class="md:hidden h-1 bg-slate-100 w-full">
+            <div id="mobileProgress" class="h-full bg-line-base transition-all duration-300" style="width: 33%"></div>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="flex-grow container mx-auto px-4 py-8 max-w-6xl relative">
+
+        <!-- Reset Button -->
+        <button id="globalResetBtn" class="fixed bottom-6 left-6 z-50 bg-white hover:bg-slate-50 text-slate-600 px-4 py-2 rounded-full shadow-lg border border-slate-200 text-sm font-bold flex items-center gap-2 transition hover:scale-105 active:scale-95 hidden">
+            <i data-lucide="home" class="w-4 h-4"></i> 回首頁重新開始
+        </button>
+
+        <!-- Welcome / Mode Selection Screen -->
+        <section id="welcome-screen" class="step-section active">
+            <div class="max-w-4xl mx-auto text-center py-10">
+                <h1 class="text-3xl font-bold text-slate-800 mb-2">請選擇製作方式</h1>
+                <p class="text-slate-500 mb-12">無論是影片或靜態圖，都能輕鬆轉為動態貼圖</p>
+                
+                <div class="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto px-4">
+                    <!-- Slice Mode Card (Split and Download) -->
+                    <div id="btn-slice-mode" class="bg-white p-8 rounded-2xl shadow-sm border-2 border-slate-100 hover:border-line-base hover:shadow-xl transition-all cursor-pointer group flex flex-col items-center">
+                        <div class="w-24 h-24 bg-purple-50 text-purple-500 rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+                            <i data-lucide="scissors" class="w-12 h-12"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-800 mb-2">九宮格切割</h3>
+                        <p class="text-sm text-slate-400">僅將九宮格圖片切割成 9 張小圖並打包下載，不進行後續製作</p>
+                        <div class="mt-6 px-4 py-2 bg-purple-50 text-purple-600 text-sm font-bold rounded-lg group-hover:bg-purple-600 group-hover:text-white transition-colors">
+                            選擇此模式
+                        </div>
+                    </div>
+
+                    <!-- Grid Mode Card (Full Process) -->
+                    <div id="btn-grid-mode" class="bg-white p-8 rounded-2xl shadow-sm border-2 border-slate-100 hover:border-line-base hover:shadow-xl transition-all cursor-pointer group flex flex-col items-center">
+                        <div class="w-24 h-24 bg-orange-50 text-orange-500 rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+                            <i data-lucide="grid" class="w-12 h-12"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-800 mb-2">九宮格製作 APNG</h3>
+                        <p class="text-sm text-slate-400">切割九宮格圖片後，繼續進行去背與動態貼圖合成</p>
+                        <div class="mt-6 px-4 py-2 bg-orange-50 text-orange-600 text-sm font-bold rounded-lg group-hover:bg-orange-600 group-hover:text-white transition-colors">
+                            選擇此模式
+                        </div>
+                    </div>
+
+                    <!-- Video Mode Card -->
+                    <div id="btn-video-mode" class="bg-white p-8 rounded-2xl shadow-sm border-2 border-slate-100 hover:border-line-base hover:shadow-xl transition-all cursor-pointer group flex flex-col items-center">
+                        <div class="w-24 h-24 bg-blue-50 text-blue-500 rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+                            <i data-lucide="video" class="w-12 h-12"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-800 mb-2">影片檔案製作</h3>
+                        <p class="text-sm text-slate-400">上傳 MP4/MOV 等影片檔，自動擷取精華片段製作</p>
+                        <div class="mt-6 px-4 py-2 bg-blue-50 text-blue-600 text-sm font-bold rounded-lg group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                            選擇此模式
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Step 1: Source Input (Video or Grid) -->
+        <section id="step1" class="step-section hidden">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                
+                <!-- Video Upload Zone -->
+                <div id="s1-uploadZone" class="p-12 text-center border-b border-slate-100 transition-colors hover:bg-slate-50 cursor-pointer hidden">
+                    <input type="file" id="videoInput" accept="video/*" class="hidden">
+                    <div class="w-20 h-20 bg-blue-50 text-blue-500 rounded-full flex items-center justify-center mx-auto mb-4 transition">
+                        <i data-lucide="video" class="w-10 h-10"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-slate-700 mb-2">上傳影片檔案</h3>
+                    <p class="text-slate-400 text-sm">支援 .mp4, .mov, .webm 等常見格式</p>
+                </div>
+
+                <!-- Grid Upload Zone (For APNG) -->
+                <div id="s1-gridUploadZone" class="p-12 text-center border-b border-slate-100 transition-colors hover:bg-slate-50 cursor-pointer hidden">
+                    <input type="file" id="gridInput" accept="image/*" class="hidden">
+                    <div class="w-20 h-20 bg-orange-50 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-4 transition">
+                        <i data-lucide="grid" class="w-10 h-10"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-slate-700 mb-2">上傳九宮格圖片 (製作 APNG)</h3>
+                    <p class="text-slate-400 text-sm">請上傳一張包含 9 個動作的圖片 (3x3 排列)</p>
+                </div>
+
+                <!-- Slice Only Upload Zone -->
+                <div id="s1-sliceUploadZone" class="p-12 text-center border-b border-slate-100 transition-colors hover:bg-slate-50 cursor-pointer hidden">
+                    <input type="file" id="sliceInput" accept="image/*" class="hidden">
+                    <div class="w-20 h-20 bg-purple-50 text-purple-500 rounded-full flex items-center justify-center mx-auto mb-4 transition">
+                        <i data-lucide="scissors" class="w-10 h-10"></i>
+                    </div>
+                    <h3 class="text-xl font-bold text-slate-700 mb-2">上傳九宮格圖片 (僅切割下載)</h3>
+                    <p class="text-slate-400 text-sm">請上傳一張包含 9 個動作的圖片，將自動下載 9 張分割圖</p>
+                </div>
+
+                <!-- Video Controls (Only for Video Mode) -->
+                <div id="s1-controls" class="hidden p-6 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-6">
+                        <div class="flex flex-col">
+                            <label class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">擷取張數</label>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="frameRange" min="1" max="50" value="10" class="w-32 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                                <input type="number" id="frameCount" value="10" min="1" max="50" class="w-16 px-2 py-1 border border-slate-300 rounded text-center text-sm font-bold">
+                            </div>
+                        </div>
+                        <div class="h-8 w-px bg-slate-300"></div>
+                        <div>
+                            <span id="videoFileName" class="text-sm font-medium text-slate-700 block max-w-[200px] truncate">video.mp4</span>
+                            <span id="videoDurationText" class="text-xs text-slate-500 font-mono">00:00</span>
+                        </div>
+                    </div>
+                    <button id="startExtractBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-xl font-bold shadow-md transition-all flex items-center gap-2">
+                        <i data-lucide="scissors" class="w-4 h-4"></i> 開始抽幀
+                    </button>
+                </div>
+
+                <!-- Progress -->
+                <div id="s1-progressWrapper" class="hidden px-6 py-4 bg-white border-b border-slate-100">
+                    <div class="flex justify-between text-xs font-bold text-slate-500 mb-2">
+                        <span>處理中...</span>
+                        <span id="s1-percentText">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div id="s1-progressBar" class="bg-blue-500 h-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Results -->
+                <div id="s1-resultsArea" class="hidden p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="font-bold text-slate-800 text-lg flex items-center gap-2">
+                            處理結果 <span id="s1-resultCount" class="bg-slate-100 text-slate-500 text-xs px-2 py-1 rounded-full">0</span>
+                        </h2>
+                        <div class="flex gap-2">
+                            <button id="openCropModalBtn" class="bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-sm transition">
+                                <i data-lucide="crop" class="w-4 h-4"></i> 統一裁切
+                            </button>
+                            <button id="goToStep2Btn" class="bg-line-base hover:bg-line-dark text-white px-6 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-md transition">
+                                下一步：去背處理 <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="s1-gallery" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 2: Background Removal -->
+        <section id="step2" class="step-section hidden">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden min-h-[500px]">
+                <!-- Toolbar -->
+                <div class="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4 bg-slate-50">
+                    <div class="flex items-center gap-4">
+                        <div class="bg-indigo-100 text-indigo-600 p-2 rounded-lg">
+                            <i data-lucide="wand-2" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-slate-800">魔術棒去背</h3>
+                            <p class="text-xs text-slate-500">點擊圖片可進入手動修整模式</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-6 bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="flex flex-col">
+                            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">容許度 (Tolerance)</label>
+                            <div class="flex items-center gap-2">
+                                <input type="range" id="s2-tolerance" min="1" max="100" value="30" class="w-32 h-2 accent-indigo-600 cursor-pointer">
+                                <span id="s2-toleranceVal" class="text-sm font-mono font-bold text-indigo-600 w-8 text-center">30</span>
+                            </div>
+                        </div>
+                        <button id="s2-processAllBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-bold transition flex items-center gap-2">
+                            <i data-lucide="play" class="w-4 h-4"></i> 全部自動去背
+                        </button>
+                    </div>
+
+                    <button id="goToStep3Btn" class="bg-line-base hover:bg-line-dark text-white px-6 py-3 rounded-xl font-bold shadow-md transition flex items-center gap-2 ml-auto">
+                        下一步：合成 APNG <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Grid -->
+                <div id="s2-gallery" class="p-6 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6">
+                    <!-- Images injected here -->
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 3: APNG Assembly -->
+        <section id="step3" class="step-section hidden">
+             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Settings Column -->
+                <div class="lg:col-span-1 space-y-6">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h3 class="font-bold text-lg text-slate-800 mb-4 flex items-center gap-2">
+                            <i data-lucide="settings-2" class="w-5 h-5 text-slate-400"></i> 動畫設定
+                        </h3>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-bold text-slate-700 mb-2">每幀延遲 (Delay)</label>
+                                <div class="relative">
+                                    <input type="number" id="s3-delayInput" value="100" min="10" step="10" class="w-full pl-4 pr-12 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500 outline-none font-mono">
+                                    <span class="absolute right-4 top-2.5 text-slate-400 text-sm font-bold">ms</span>
+                                </div>
+                                <p class="text-xs text-slate-400 mt-1">100ms = 10 FPS (建議值)</p>
+                            </div>
+
+                            <div>
+                                <label class="block text-sm font-bold text-slate-700 mb-2">循環次數 (Loop)</label>
+                                <input type="number" id="s3-loopInput" value="0" min="0" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-green-500 outline-none font-mono">
+                                <p class="text-xs text-slate-400 mt-1">0 = 無限循環 (LINE 貼圖建議)</p>
+                            </div>
+
+                            <div class="pt-4 border-t border-slate-100">
+                                <label class="block text-sm font-bold text-slate-700 mb-2">輸出尺寸</label>
+                                <div class="flex flex-col gap-2">
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="sizeMode" value="auto" checked class="accent-line-base w-4 h-4">
+                                        <span class="text-sm text-slate-600">自動 (原始大小)</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="sizeMode" value="line" class="accent-line-base w-4 h-4">
+                                        <span class="text-sm text-slate-600">LINE 貼圖標準 (Max 320x270)</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 cursor-pointer">
+                                        <input type="radio" name="sizeMode" value="custom" class="accent-line-base w-4 h-4">
+                                        <span class="text-sm text-slate-600">自訂尺寸</span>
+                                    </label>
+                                </div>
+                                
+                                <div id="s3-customSize" class="hidden grid grid-cols-2 gap-2 mt-2 pl-6">
+                                    <input type="number" id="s3-width" placeholder="寬" class="px-2 py-1 border rounded text-sm">
+                                    <input type="number" id="s3-height" placeholder="高" class="px-2 py-1 border rounded text-sm">
+                                </div>
+                            </div>
+                        </div>
+
+                        <button id="s3-previewBtn" class="w-full mt-6 bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-4 rounded-xl transition shadow-lg flex items-center justify-center gap-2">
+                            <i data-lucide="play-circle" class="w-5 h-5"></i> 產生預覽
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Preview Column -->
+                <div class="lg:col-span-2">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 flex flex-col items-center justify-center min-h-[400px] relative">
+                        <div class="text-center mb-6">
+                             <h2 class="text-2xl font-bold text-slate-800">成品預覽</h2>
+                             <p class="text-slate-400">確認無誤後即可下載</p>
+                        </div>
+                        
+                        <div class="bg-checkerboard p-8 rounded-xl border border-slate-200 mb-8 inline-block shadow-inner bg-white">
+                            <img id="s3-resultImg" class="max-w-[300px] max-h-[300px] object-contain mx-auto" alt="APNG Preview">
+                            <div id="s3-placeholder" class="w-64 h-64 flex items-center justify-center text-slate-300">
+                                <span class="text-sm">尚未產生預覽</span>
+                            </div>
+                        </div>
+
+                        <button id="s3-downloadBtn" disabled class="bg-line-base hover:bg-line-dark disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-8 py-4 rounded-xl font-bold text-lg shadow-xl shadow-green-100 transition transform hover:scale-105 active:scale-95 flex items-center gap-3">
+                            <i data-lucide="download" class="w-6 h-6"></i> 下載 LINE 動態貼圖 (APNG)
+                        </button>
+                    </div>
+                </div>
+             </div>
+        </section>
+
+    </main>
+
+    <!-- Global Footer -->
+    <footer class="bg-white border-t border-slate-200 py-8 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 text-center">
+            <p class="text-slate-400 text-sm">
+                LINE 動態貼圖製作輔助工具 • 本地端處理，保障隱私
+            </p>
+        </div>
+    </footer>
+
+    <!-- Toast / Notification Container -->
+    <div id="toastContainer" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Crop Modal -->
+    <div id="cropModal" class="fixed inset-0 bg-black/80 z-[100] flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-300 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-[95vw] max-w-5xl max-h-[95vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="p-4 border-b flex justify-between items-center bg-white z-10">
+                <div class="flex items-center gap-4">
+                    <h3 class="text-lg font-bold">裁切設定</h3>
+                    <div class="flex items-center gap-2">
+                        <select id="cropRatioSelect" class="bg-slate-100 border-none rounded-lg px-3 py-1 text-sm font-medium outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="0">自由比例</option>
+                            <option value="1">1 : 1 (正方形)</option>
+                            <option value="1.333">4 : 3</option>
+                            <option value="0.75">3 : 4</option>
+                            <option value="custom">自訂比例</option>
+                        </select>
+                        <div id="cropCustomRatioInputs" class="hidden flex items-center gap-2 bg-slate-100 p-1 px-2 rounded-lg border border-slate-200">
+                            <input type="number" id="cropCustomW" value="1" min="0.1" step="0.1" class="w-12 text-center border rounded py-0.5 text-xs outline-none focus:ring-1 focus:ring-blue-500">
+                            <span class="text-slate-400 font-bold text-xs">:</span>
+                            <input type="number" id="cropCustomH" value="1" min="0.1" step="0.1" class="w-12 text-center border rounded py-0.5 text-xs outline-none focus:ring-1 focus:ring-blue-500">
+                        </div>
+                    </div>
+                </div>
+                <button id="closeCropModal" class="text-slate-400 hover:text-slate-600 transition">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            
+            <div class="flex-grow bg-slate-900 overflow-auto flex items-center justify-center p-8 relative select-none" id="cropContainer">
+                <div class="relative inline-block" id="cropImageWrapper">
+                    <img id="cropPreviewImg" class="max-w-full block shadow-2xl pointer-events-none" src="" alt="裁切預覽">
+                    <div id="cropOverlay" class="absolute inset-0"></div>
+                    <div id="cropBox" class="absolute border-2 border-blue-500 bg-blue-500/10 hidden" style="box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);">
+                        <div class="handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4 bg-slate-50 border-t flex justify-end gap-3 z-10">
+                <button id="cancelCrop" class="px-6 py-2 text-slate-600 font-bold hover:bg-slate-200 rounded-lg transition">取消</button>
+                <button id="applyCropBtn" class="bg-blue-600 hover:bg-blue-700 text-white px-8 py-2 rounded-lg font-bold transition shadow-lg">
+                    套用至所有圖片
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Manual Edit Modal (Step 2) -->
+    <div id="editModal" class="fixed inset-0 bg-black/90 z-[100] flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-300 backdrop-blur-md">
+         <div class="bg-zinc-900 rounded-2xl w-[95vw] max-w-6xl h-[90vh] flex flex-col overflow-hidden border border-zinc-700 shadow-2xl">
+             <div class="p-4 border-b border-zinc-800 flex justify-between items-center bg-zinc-900">
+                 <div class="flex items-center gap-4 text-white">
+                     <i data-lucide="wand-2" class="w-5 h-5 text-indigo-400"></i>
+                     <span class="font-bold">手動去背</span>
+                     <div class="h-4 w-px bg-zinc-700 mx-2"></div>
+                     <div class="flex items-center gap-2">
+                         <span class="text-xs text-zinc-400 uppercase font-bold">敏感度</span>
+                         <input type="range" id="edit-tolerance" min="1" max="100" class="w-24 h-1 accent-indigo-500">
+                         <span id="edit-toleranceVal" class="text-xs font-mono text-indigo-400">30</span>
+                     </div>
+                 </div>
+                 <div class="flex gap-2">
+                     <div class="flex items-center bg-zinc-800 rounded-lg p-1 gap-1 mr-2">
+                        <button id="tool-magic" class="p-1.5 rounded-md bg-indigo-600 text-white shadow-sm" title="魔術棒">
+                            <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        </button>
+                        <button id="tool-eraser" class="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-700" title="橡皮擦">
+                            <i data-lucide="eraser" class="w-4 h-4"></i>
+                        </button>
+                     </div>
+                     
+                     <div id="eraser-settings" class="hidden flex items-center gap-2 mr-2">
+                        <span class="text-xs text-zinc-400 uppercase font-bold">大小</span>
+                        <input type="range" id="eraser-size" min="1" max="50" value="20" class="w-20 h-1 accent-indigo-500">
+                     </div>
+
+                     <button id="edit-bg-toggle" class="px-3 py-1.5 bg-zinc-800 text-zinc-300 rounded-lg text-xs font-bold hover:bg-zinc-700 transition flex items-center gap-1 mr-2" title="切換背景顏色">
+                        <i data-lucide="sun" class="w-3 h-3"></i> 背景
+                     </button>
+
+                     <button id="edit-undoBtn" class="px-3 py-1.5 bg-zinc-800 text-zinc-300 rounded-lg text-xs font-bold hover:bg-zinc-700 transition flex items-center gap-1">
+                         <i data-lucide="rotate-ccw" class="w-3 h-3"></i> 復原
+                     </button>
+                     <button id="edit-saveBtn" class="px-5 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-500 transition shadow-lg shadow-indigo-900/50">
+                         儲存變更
+                     </button>
+                     <button id="edit-closeBtn" class="p-1.5 text-zinc-500 hover:text-white transition">
+                         <i data-lucide="x" class="w-5 h-5"></i>
+                     </button>
+                 </div>
+             </div>
+             <div id="editCanvasContainer" class="flex-grow bg-checkerboard-dark bg-zinc-950 flex items-center justify-center p-8 overflow-auto transition-colors duration-300">
+                 <canvas id="editCanvas" class="shadow-2xl cursor-crosshair max-w-full max-h-full"></canvas>
+             </div>
+             <div class="bg-zinc-900 p-2 text-center text-[10px] text-zinc-500 uppercase tracking-widest font-bold border-t border-zinc-800">
+                 點擊圖片任意位置以去除該顏色
+             </div>
+         </div>
+    </div>
+
+    <!-- Hidden elements for processing -->
+    <video id="hiddenVideo" class="hidden" crossorigin="anonymous"></video>
+    <canvas id="hiddenCanvas" class="hidden"></canvas>
+
+    <!-- Scripts -->
+    <script src="js/utils.js"></script>
+    <script src="js/step1.js"></script>
+    <script src="js/step2.js"></script>
+    <script src="js/step3.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
